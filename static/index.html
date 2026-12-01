@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AegisEO — Agentic AI Disaster Assessment &amp; Emergency Response System</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="brand-group">
+      <div class="brand-badge" aria-hidden="true">EO</div>
+      <div>
+        <h1 class="brand-title">AegisEO — Agentic Disaster Assessment &amp; Response</h1>
+        <p class="brand-subtitle">ISRO DMSP Multi-Sensor Fusion (Optical / SAR / HySIS) &amp; Edge UAV Georeferencing</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" id="themeToggleBtn" class="btn btn-secondary" aria-pressed="false">
+        High-Contrast Light
+      </button>
+    </div>
+  </header>
+
+  <nav class="control-bar" aria-label="Mission Configuration">
+    <div class="control-field">
+      <label for="scenarioSelect">Disaster Scenario</label>
+      <select id="scenarioSelect" name="scenario"></select>
+    </div>
+
+    <div class="control-field">
+      <label for="edgeProfileSelect">Edge Inference Pipeline</label>
+      <select id="edgeProfileSelect" name="edge_profile"></select>
+    </div>
+
+    <div class="control-field control-range">
+      <label for="confSlider">Detection Confidence: <strong id="confValue">0.75</strong></label>
+      <input id="confSlider" type="range" min="0.40" max="0.95" step="0.05" value="0.75">
+    </div>
+
+    <div class="control-actions">
+      <button type="button" id="runPipelineBtn" class="btn btn-primary">
+        Run Agentic Assessment
+      </button>
+    </div>
+  </nav>
+
+  <div id="statusAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="main-content" class="main-shell" tabindex="-1">
+    <section class="kpi-strip" aria-label="Mission Telemetry Summary">
+      <article class="kpi-card">
+        <span class="kpi-label">Stranded / Trapped</span>
+        <strong id="kpiTrapped" class="kpi-value">--</strong>
+        <span id="kpiTrappedSub" class="kpi-sub">Across active sectors</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Damaged Structures</span>
+        <strong id="kpiBuildings" class="kpi-value">--</strong>
+        <span id="kpiRoadsSub" class="kpi-sub">Road disruptions</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Georeferencing MPE</span>
+        <strong id="kpiMpe" class="kpi-value">--</strong>
+        <span id="kpiMpeBadge" class="kpi-badge">Target &le; 10.0 m</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Edge Inference Speed</span>
+        <strong id="kpiFps" class="kpi-value">--</strong>
+        <span id="kpiLatencySub" class="kpi-sub">Latency &amp; power</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">ISRO Multi-Temporal Delta</span>
+        <strong id="kpiSatDelta" class="kpi-value">--</strong>
+        <span id="kpiSatCloud" class="kpi-sub">SAR cloud-penetrating</span>
+      </article>
+    </section>
+
+    <div class="tablist-wrap">
+      <div class="tablist" role="tablist" aria-label="Dashboard Sections">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" aria-controls="panel-overview" tabindex="0">
+          1. UAV Video &amp; GIS Map
+        </button>
+        <button type="button" role="tab" id="tab-agents" aria-selected="false" aria-controls="panel-agents" tabindex="-1">
+          2. Agentic AI &amp; Resource Plan
+        </button>
+        <button type="button" role="tab" id="tab-georef" aria-selected="false" aria-controls="panel-georef" tabindex="-1">
+          3. Georeferencing Lab (&le;10m)
+        </button>
+        <button type="button" role="tab" id="tab-records" aria-selected="false" aria-controls="panel-records" tabindex="-1">
+          4. Records &amp; GeoJSON/CSV Export
+        </button>
+      </div>
+    </div>
+
+    <!-- PANEL 1: UAV VIDEO + GIS MAP -->
+    <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="tab-panel">
+      <div class="split-grid">
+        <article class="panel-card" aria-labelledby="uavHeading">
+          <div class="card-header">
+            <div>
+              <h2 id="uavHeading">Onboard Annotated UAV Video Analytics</h2>
+              <p id="uavTelemetryLine" class="muted-text">Telemetry loading...</p>
+            </div>
+            <button type="button" id="downloadFrameBtn" class="btn btn-secondary btn-sm">
+              Save Annotated PNG
+            </button>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="uavCanvas" width="1280" height="720" aria-label="Annotated UAV video feed showing detected people, vehicles, buildings, and affected areas"></canvas>
+          </div>
+
+          <div class="player-controls" role="group" aria-label="UAV Video Playback Controls">
+            <button type="button" id="uavPlayBtn" class="btn btn-primary btn-sm">Play Feed</button>
+            <button type="button" id="uavPrevBtn" class="btn btn-secondary btn-sm">Prev Frame</button>
+            <button type="button" id="uavNextBtn" class="btn btn-secondary btn-sm">Next Frame</button>
+            <label class="inline-label" for="uavScrubber">Frame:</label>
+            <input id="uavScrubber" type="range" min="0" max="0" step="1" value="0">
+            <span id="uavFrameCounter" class="mono-text">1 / 1</span>
+            <label class="checkbox-label">
+              <input type="checkbox" id="toggleBoxes" checked> Boxes &amp; Anchors
+            </label>
+          </div>
+
+          <div class="frame-det-list" aria-label="Detections in current UAV frame">
+            <h3>Active Frame Detections (Select to Inspect &amp; Locate on Map)</h3>
+            <div id="frameDetectionButtons" class="chip-grid"></div>
+          </div>
+        </article>
+
+        <article class="panel-card" aria-labelledby="mapHeading">
+          <div class="card-header">
+            <div>
+              <h2 id="mapHeading">Post-Mission GIS Map &amp; ISRO Satellite Fusion</h2>
+              <p id="isroMissionLine" class="muted-text">ISRO DMSP telemetry loading...</p>
+            </div>
+            <div class="map-zoom-controls" role="group" aria-label="Map Zoom Controls">
+              <button type="button" id="mapZoomInBtn" class="btn btn-secondary btn-sm" aria-label="Zoom in map">+</button>
+              <button type="button" id="mapZoomOutBtn" class="btn btn-secondary btn-sm" aria-label="Zoom out map">&minus;</button>
+              <button type="button" id="mapResetBtn" class="btn btn-secondary btn-sm">Reset View</button>
+            </div>
+          </div>
+
+          <div class="layer-toolbar" role="group" aria-label="Satellite and GIS Map Layers">
+            <div class="layer-select-wrap">
+              <label for="satLayerSelect">Satellite Sensor Layer:</label>
+              <select id="satLayerSelect">
+                <option value="optical">Resourcesat-2A Optical</option>
+                <option value="sar">EOS-04 (RISAT) Cloud-Penetrating SAR</option>
+                <option value="hyperspectral">HySIS Hyperspectral Material Index</option>
+                <option value="temporal">Multi-Temporal Change Delta (Pre vs Post)</option>
+              </select>
+            </div>
+            <label class="checkbox-label"><input type="checkbox" id="layerRoads" checked> Roads</label>
+            <label class="checkbox-label"><input type="checkbox" id="layerFov" checked> UAV FOV</label>
+            <label class="checkbox-label"><input type="checkbox" id="layerRoutes" checked> Dispatch Routes</label>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="gisCanvas" width="900" height="580" tabindex="0" aria-label="Interactive geospatial disaster map showing satellite layers, road status, critical facilities, georeferenced objects, and dispatch routes"></canvas>
+          </div>
+
+          <div class="map-legend" aria-label="Map Legend">
+            <span><i class="swatch swatch-person"></i> Person</span>
+            <span><i class="swatch swatch-vehicle"></i> Vehicle</span>
+            <span><i class="swatch swatch-building"></i> Building</span>
+            <span><i class="swatch swatch-affected"></i> Affected Area</span>
+            <span><i class="swatch swatch-passable"></i> Road Passable</span>
+            <span><i class="swatch swatch-restricted"></i> Restricted (4x4)</span>
+            <span><i class="swatch swatch-blocked"></i> Road Blocked</span>
+            <span><i class="swatch swatch-route"></i> Dispatch Route</span>
+          </div>
+          <p id="mapSelectionReadout" class="selection-readout">Click any detection marker or route on the map to inspect coordinates and accessibility.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- PANEL 2: AGENTIC AI & RESOURCE PLANNING -->
+    <section id="panel-agents" role="tabpanel" aria-labelledby="tab-agents" class="tab-panel" hidden>
+      <div class="agents-layout">
+        <article class="panel-card" aria-labelledby="agentPipelineHeading">
+          <div class="card-header">
+            <div>
+              <h2 id="agentPipelineHeading">Five-Agent Collaborative Decision Pipeline</h2>
+              <p id="pipelineLatencyNote" class="muted-text">End-to-end multimodal reasoning trace</p>
+            </div>
+          </div>
+          <ol id="agentTraceList" class="agent-trace-list"></ol>
+        </article>
+
+        <article class="panel-card" aria-labelledby="resourcePlannerHeading">
+          <div class="card-header">
+            <div>
+              <h2 id="resourcePlannerHeading">Resource Planning &amp; Constrained Dispatch Optimizer</h2>
+              <p class="muted-text">Adjust available emergency assets to re-run Agent 5 dispatch allocation</p>
+            </div>
+          </div>
+
+          <form id="resourceForm" class="resource-form">
+            <div class="resource-grid">
+              <div class="control-field">
+                <label for="resTeams">NDRF Rescue Teams</label>
+                <input id="resTeams" type="number" min="0" max="50" value="5">
+              </div>
+              <div class="control-field">
+                <label for="resBoats">Motorized Boats</label>
+                <input id="resBoats" type="number" min="0" max="50" value="3">
+              </div>
+              <div class="control-field">
+                <label for="resAmbulances">Ambulances</label>
+                <input id="resAmbulances" type="number" min="0" max="50" value="4">
+              </div>
+              <div class="control-field">
+                <label for="resHelicopters">Helicopters</label>
+                <input id="resHelicopters" type="number" min="0" max="20" value="1">
+              </div>
+              <div class="control-field">
+                <label for="resKits">Medical Kits</label>
+                <input id="resKits" type="number" min="0" max="200" value="10">
+              </div>
+            </div>
+            <div class="resource-actions">
+              <button type="submit" class="btn btn-primary">Re-Optimize Response Plan</button>
+              <span id="reserveSummary" class="muted-text"></span>
+            </div>
+          </form>
+
+          <h3>Prioritized Sector Deployments &amp; Explainable Recommendations</h3>
+          <div id="deploymentsContainer" class="deployments-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- PANEL 3: GEOREFERENCING LAB -->
+    <section id="panel-georef" role="tabpanel" aria-labelledby="tab-georef" class="tab-panel" hidden>
+      <div class="split-grid">
+        <article class="panel-card" aria-labelledby="accuracyHeading">
+          <div class="card-header">
+            <div>
+              <h2 id="accuracyHeading">Georeferencing Accuracy Evaluation (Target &le; 10.0 m)</h2>
+              <p class="muted-text">Photogrammetric ray-ground intersection benchmarked against ground truth</p>
+            </div>
+            <span id="accuracyPassBadge" class="status-pill">--</span>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <span>Mean Positional Error (MPE)</span>
+              <strong id="accMpe">--</strong>
+            </div>
+            <div class="metric-box">
+              <span>RMSE</span>
+              <strong id="accRmse">--</strong>
+            </div>
+            <div class="metric-box">
+              <span>95th Percentile (P95)</span>
+              <strong id="accP95">--</strong>
+            </div>
+            <div class="metric-box">
+              <span>Max Error</span>
+              <strong id="accMax">--</strong>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <caption>Per-Detection Positional Error Assessment</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Detection ID</th>
+                  <th scope="col">Class</th>
+                  <th scope="col">Error (m)</th>
+                  <th scope="col">&le; 10m Target</th>
+                </tr>
+              </thead>
+              <tbody id="accuracyTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel-card" aria-labelledby="georefLabHeading">
+          <div class="card-header">
+            <div>
+              <h2 id="georefLabHeading">Interactive Photogrammetric Georeferencing Calculator</h2>
+              <p class="muted-text">Test UAV GNSS + gimbal orientation + camera intrinsics + bounding box projection</p>
+            </div>
+          </div>
+
+          <form id="georefCalcForm" class="georef-form">
+            <fieldset>
+              <legend>UAV GNSS &amp; Gimbal Orientation</legend>
+              <div class="form-grid-3">
+                <div class="control-field"><label for="geoLat">UAV Lat</label><input id="geoLat" type="number" step="0.000001" required></div>
+                <div class="control-field"><label for="geoLon">UAV Lon</label><input id="geoLon" type="number" step="0.000001" required></div>
+                <div class="control-field"><label for="geoAlt">Alt AMSL (m)</label><input id="geoAlt" type="number" step="0.1" required></div>
+                <div class="control-field"><label for="geoGnd">Ground Elev (m)</label><input id="geoGnd" type="number" step="0.1" required></div>
+                <div class="control-field"><label for="geoYaw">Yaw (&deg;)</label><input id="geoYaw" type="number" step="0.1" required></div>
+                <div class="control-field"><label for="geoPitch">Pitch (&deg;)</label><input id="geoPitch" type="number" step="0.1" min="-90" max="-5" required></div>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Camera Intrinsics &amp; Bounding Box (px)</legend>
+              <div class="form-grid-3">
+                <div class="control-field"><label for="geoFocal">Focal (mm)</label><input id="geoFocal" type="number" step="0.1" min="1" required></div>
+                <div class="control-field"><label for="geoRoll">Roll (&deg;)</label><input id="geoRoll" type="number" step="0.1" min="-45" max="45" required></div>
+                <div class="control-field"><label for="geoK1">Radial k1</label><input id="geoK1" type="number" step="0.001" min="-0.5" max="0.5" required></div>
+                <div class="control-field"><label for="geoBoxX">BBox X (px)</label><input id="geoBoxX" type="number" step="0.5" min="0" required></div>
+                <div class="control-field"><label for="geoBoxY">BBox Y (px)</label><input id="geoBoxY" type="number" step="0.5" min="0" required></div>
+                <div class="control-field"><label for="geoBoxW">BBox W (px)</label><input id="geoBoxW" type="number" step="0.5" min="1" required></div>
+                <div class="control-field"><label for="geoBoxH">BBox H (px)</label><input id="geoBoxH" type="number" step="0.5" min="1" required></div>
+                <div class="control-field"><label for="geoGtLat">Ground Truth Lat</label><input id="geoGtLat" type="number" step="0.000001"></div>
+                <div class="control-field"><label for="geoGtLon">Ground Truth Lon</label><input id="geoGtLon" type="number" step="0.000001"></div>
+              </div>
+            </fieldset>
+
+            <button type="submit" class="btn btn-primary">Compute Ground Coordinates</button>
+          </form>
+
+          <div id="georefOutputBox" class="georef-result-box" aria-live="polite">
+            Select a detection in Tab 1 or submit parameters above to compute 3D ray-ground intersection.
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- PANEL 4: RECORDS & EXPORTS -->
+    <section id="panel-records" role="tabpanel" aria-labelledby="tab-records" class="tab-panel" hidden>
+      <article class="panel-card" aria-labelledby="recordsHeading">
+        <div class="card-header">
+          <div>
+            <h2 id="recordsHeading">Georeferenced Detection Records (GeoJSON &amp; CSV)</h2>
+            <p class="muted-text">Complete schema: object class, bounding box, WGS84 coordinates, uncertainty, and timestamp</p>
+          </div>
+          <div class="export-actions">
+            <button type="button" id="filterClassResetBtn" class="btn btn-secondary btn-sm">All Classes</button>
+            <a id="downloadGeojsonLink" class="btn btn-primary btn-sm" href="/api/export/geojson?scenario=godavari_flood" download>
+              Download GeoJSON
+            </a>
+            <a id="downloadCsvLink" class="btn btn-secondary btn-sm" href="/api/export/csv?scenario=godavari_flood" download>
+              Download CSV
+            </a>
+          </div>
+        </div>
+
+        <div class="records-filter-bar">
+          <div class="control-field">
+            <label for="classFilterSelect">Filter by Object Class</label>
+            <select id="classFilterSelect">
+              <option value="all">All Classes</option>
+              <option value="person">Person</option>
+              <option value="vehicle">Vehicle</option>
+              <option value="building">Building</option>
+              <option value="affected_area">Affected Area</option>
+            </select>
+          </div>
+          <div class="control-field">
+            <label for="searchRecordsInput">Search Label / Cluster</label>
+            <input id="searchRecordsInput" type="search" placeholder="e.g. stranded, CL-A, ambulance">
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <caption>Georeferenced Detection Catalog</caption>
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Sector</th>
+                <th scope="col">Class</th>
+                <th scope="col">Label</th>
+                <th scope="col">Damage</th>
+                <th scope="col">Conf</th>
+                <th scope="col">BBox [x, y, w, h]</th>
+                <th scope="col">Latitude</th>
+                <th scope="col">Longitude</th>
+                <th scope="col">Err Est (m)</th>
+                <th scope="col">Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTableBody"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <p>PromptWars &times; TechSpark — Agentic AI Disaster Assessment &amp; Emergency Response Prototype | Aligned with ISRO DMSP Earth Observation</p>
+  </footer>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
